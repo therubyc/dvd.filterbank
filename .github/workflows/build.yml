@@ -1,0 +1,33 @@
+name: Build dvd.filterbank
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --target dvd_filter_VST3 dvd_filter_test --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package VST3 and notices
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/dvd_filter_artefacts/Release/VST3/*.vst3 -Destination package -Recurse
+          Copy-Item LICENSE,THIRD_PARTY_NOTICES.md,README.md -Destination package
+          "Project source: https://github.com/${{ github.repository }}/tree/${{ github.sha }}`nJUCE source: https://github.com/juce-framework/JUCE/tree/8.0.6" | Set-Content package/SOURCE.txt
+          $upstream = "build/_deps/juce-src"
+          if (Test-Path "$upstream/LICENSE.md") { Copy-Item "$upstream/LICENSE.md" package/JUCE-LICENSE.md }
+          $sdk = Get-ChildItem "$upstream/modules" -Directory -Recurse -Filter VST3_SDK | Select-Object -First 1
+          if ($sdk) {
+            Get-ChildItem $sdk.FullName -File -Filter "LICENSE*" | ForEach-Object { Copy-Item $_.FullName ("package/VST3-SDK-" + $_.Name) }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dvd.filterbank-0.2.0-Windows-x64
+          path: package/
+          if-no-files-found: error
