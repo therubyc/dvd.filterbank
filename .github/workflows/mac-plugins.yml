@@ -1,0 +1,26 @@
+name: macOS plugins
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --parallel 3 --target dvd_filter_VST3 dvd_filter_test
+          ctest --test-dir build --output-on-failure
+          bundle=build/dvd_filter_artefacts/Release/VST3/dvd.filterbank.vst3
+          lipo -verify_arch arm64 x86_64 "$bundle"/Contents/MacOS/*
+          codesign --force --sign - "$bundle"
+          ditto -c -k --keepParent "$bundle" plugins.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dvd.filterbank-macOS
+          path: plugins.zip
+          if-no-files-found: error
