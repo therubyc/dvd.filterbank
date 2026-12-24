@@ -43,6 +43,12 @@ static const Spec specs[]{
  {"stereo","STEREO",0,1,.001f,0,1,&dvd::Params::stereo},
  {"swing","SWING",-1,1,.001f,0,1,&dvd::Params::swing},
  {"glide","GLIDE",0,1,.001f,.12f,1,&dvd::Params::glide},
+ {"modelA","CELL A MODEL",0,4,1,0,1,&dvd::Params::modelA},
+ {"modelB","CELL B MODEL",0,4,1,0,1,&dvd::Params::modelB},
+ {"feedback","B TO A",-1,1,.001f,0,1,&dvd::Params::feedback},
+ {"damping","DAMP FREQ",100,16000,1,2600,.32f,&dvd::Params::damping},
+ {"resDrive","RES DRIVE",0,1,.001f,0,1,&dvd::Params::resDrive},
+ {"match","LEVEL MATCH",0,1,.001f,0,1,&dvd::Params::match},
  {"step1","1",-1,1,.01f,1,1,&dvd::Params::step1},
  {"step2","2",-1,1,.01f,-.5f,1,&dvd::Params::step2},
  {"step3","3",-1,1,.01f,.5f,1,&dvd::Params::step3},
@@ -133,11 +139,19 @@ class Editor final:public AudioProcessorEditor,private Timer{
   if(n==2){param("drive",14);param("f1",430);param("f2",2100);param("r1",.75);param("r2",.54);param("m2",1);param("route",.45);param("boost",6);param("cut",3);param("depthA",1.3);param("depthB",-.7);param("division",5);}
   if(n==3){param("drive",17);param("route",.33);param("m1",1);param("m2",1);param("f1",900);param("f2",3300);param("r1",.72);param("shape",6);param("depthA",2.5);param("depthB",-1.2);param("depthAmp",.33);param("division",5);param("swing",.3);}
   if(n==4){param("drive",24);param("f1",1200);param("f2",2800);param("m1",2);param("m2",1);param("route",.75);param("fm",.42);param("crossfm",.71);param("interdrive",9);param("am",.2);param("envB",.55);param("output",-8);}
+  if(n>=6){param("match",1);param("output",-2);param("mix",.85);}
+  if(n==6){param("modelA",1);param("modelB",1);param("drive",10);param("f1",1500);param("f2",5400);param("boost",5);param("cut",3);param("env",.5);param("feedback",.12);}
+  if(n==7){param("modelA",2);param("modelB",1);param("r1",.71);param("f1",380);param("f2",3200);param("resDrive",.38);param("feedback",-.25);param("depthA",1.4);param("division",5);param("output",-6);}
+  if(n==8){param("modelA",3);param("modelB",3);param("m1",1);param("m2",1);param("route",.12);param("f1",1400);param("link",1);param("ratio",5);param("depthA",.7);param("depthB",-.7);param("stereo",.6);param("division",6);}
+  if(n==9){param("modelA",4);param("modelB",2);param("drive",16);param("m2",1);param("f1",1900);param("f2",720);param("feedback",.41);param("damping",1050);param("crossfm",.42);param("route",.68);param("output",-5);}
   if(n==5){param("drive",8);param("f1",600);param("f2",2400);param("link",1);param("ratio",8);param("shape",5);param("depthA",1.1);param("depthB",.65);param("division",6);param("stereo",.5);param("mix",.75);}
  }
  public:
  explicit Editor(Processor& proc):AudioProcessorEditor(proc),p(proc){
   setSize(1160,760);
+  place("modelA",468,231,110,46);place("modelB",669,231,110,46);
+  place("feedback",147,665,132,81);place("damping",305,665,132,81);
+  place("resDrive",462,665,132,81);place("match",620,665,132,81);
   // Large cutoff and route controls, small auxiliary knobs, sliders for rhythm.
   place("drive",28,102,90,120);place("fm",117,126,69,96);place("am",186,126,69,96);
   place("f1",285,104,121,128);place("r1",405,122,78,105);place("m1",485,122,90,105);
@@ -161,6 +175,11 @@ class Editor final:public AudioProcessorEditor,private Timer{
    k->setColour(Slider::textBoxTextColourId,design::ink);k->setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);k->setColour(Slider::textBoxBackgroundColourId,design::paper);
    k->setColour(Slider::trackColourId,design::blue);k->setColour(Slider::thumbColourId,design::blue);k->setColour(Slider::backgroundColourId,design::faint);
    String id(s.id);
+   if(id=="modelA"||id=="modelB"){
+    k->textFromValueFunction=[](double v){return StringArray{"Classic","Pressure","Scream","Aerial","Erosion"}[jlimit(0,4,int(v))];};
+    k->setTextBoxIsEditable(false);
+   }
+   if(id=="damping")k->setTextValueSuffix(" Hz");
    if(id=="m1"||id=="m2")k->textFromValueFunction=[](double v){StringArray a{"LP","BP","HP","NOTCH"};int n=jlimit(0,3,int(v));double t=v-n;return t<.02||n==3?a[n]:a[n]+">"+a[n+1];};
    if(id=="order"||id=="link"||id=="sync")k->textFromValueFunction=[](double v){return String(v>.5?"ON":"OFF");};
    if(id=="ratio")k->textFromValueFunction=[](double v){return StringArray{"AUTO","1/4","1/2","2/3","1:1","3:2","2:1","3:1","4:1","5:1","6:1","8:1"}[jlimit(0,11,int(v))];};
@@ -173,7 +192,7 @@ class Editor final:public AudioProcessorEditor,private Timer{
    if(id=="m1"||id=="m2"||id=="ratio"||id=="division"||id=="shape"||id=="order"||id=="link"||id=="sync")k->setTextBoxIsEditable(false);
    addAndMakeVisible(*k);knobs[i]=std::move(k);links[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.tree,s.id,*knobs[i]);
   }
-  presets=std::make_unique<ComboBox>();presets->addItem("INIT / COIL",1);presets->addItem("DUB CURRENT",2);presets->addItem("RHYTHM MACHINE",3);presets->addItem("CORROSION",4);presets->addItem("DRIFT FIELD",5);presets->setSelectedId(1,dontSendNotification);presets->onChange=[this]{loadPreset(presets->getSelectedId());};addAndMakeVisible(*presets);
+  presets=std::make_unique<ComboBox>();presets->addItem("INIT / COIL",1);presets->addItem("DUB CURRENT",2);presets->addItem("RHYTHM MACHINE",3);presets->addItem("CORROSION",4);presets->addItem("DRIFT FIELD",5);presets->addItem("PRESSURE BUS",6);presets->addItem("SCREAM SWEEP",7);presets->addItem("AERIAL PAIR",8);presets->addItem("ERODED RETURN",9);presets->setTextWhenNothingSelected("Load patch...");presets->onChange=[this]{loadPreset(presets->getSelectedId());presets->setSelectedId(0,dontSendNotification);};addAndMakeVisible(*presets);
   resized();startTimerHz(24);
  }
  ~Editor()override{stopTimer();for(auto& k:knobs)k->setLookAndFeel(nullptr);}
@@ -185,7 +204,7 @@ class Editor final:public AudioProcessorEditor,private Timer{
   label(g,{23,5,275,48},"dvd.filterbank",29,paper);label(g,{320,9,510,40},"HYBRID LABORATORY / DUAL NONLINEAR PROCESSOR",12,paper);
   auto section=[&](Rectangle<int> r,String name){g.setColour(panel);g.fillRect(r);g.setColour(faint);g.drawRect(r);auto title=r.removeFromTop(25).reduced(9,0);label(g,title,name,12);};
   section({17,69,249,210},"INPUT / EXCITATION");section({274,69,310,210},"01 / CELL A");section({592,69,299,210},"02 / CELL B");section({899,69,244,210},"ROUTING / OUTPUT");
-  section({17,280,805,140},"RESPONSE — MODULATED SMALL-SIGNAL ESTIMATE");
+  section({17,280,805,140},"CORE RESPONSE / EXCLUDES COLOUR AND FEEDBACK");
   section({831,280,312,246},"PASSIVE-STYLE EQ");
   section({17,435,805,315},"MODULATION / ENVELOPE");
   section({831,535,312,215},"RHYTHM / 8 STEPS");
@@ -204,10 +223,8 @@ class Editor final:public AudioProcessorEditor,private Timer{
   g.setColour(mint);g.strokePath(w,PathStrokeType(1.8f));float cursor=wavebox.getX()+p.livePhase.load()*wavebox.getWidth();g.setColour(Colours::white);g.drawVerticalLine(int(cursor),float(wavebox.getY()),float(wavebox.getBottom()));
   if(int(mod.shape)==6){int n=std::min(7,int(p.livePhase.load()*8));g.setColour(blue.withAlpha(.22f));g.fillRect(stepRects[n]);}
   for(size_t i=0;i<count;++i){auto r=places[i];label(g,{r.getX(),r.getY(),r.getWidth(),15},specs[i].name,10,ink,Justification::centred);}
-  label(g,{480,236,99,25},"A → B",11,blue,Justification::centred);
-  label(g,{640,241,222,21},mod.route<.5?"PARALLEL → MIX":"SERIAL → B",12,blue,Justification::centred);
-  label(g,{27,686,775,21},"LFO depth is bipolar in octaves. Rhythm uses all eight faders; sync locks the cycle to host PPQ.",11);
-  label(g,{26,710,775,22},"EQ order, harmonic link and A→B cross-FM change the actual signal path.",11);
+  label(g,{29,684,115,22},"EXCITATION",13,blue);
+  label(g,{29,706,115,20},"B return to A",11);
  }
 };
 AudioProcessorEditor* Processor::createEditor(){return new Editor(*this);}

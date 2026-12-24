@@ -4,7 +4,7 @@
 #include <fstream>
 #include <random>
 #include <cstdlib>
-int main(int argc,char** argv){
+int main(){
  using namespace dvd;
  Engine e; std::mt19937 rng(42);std::uniform_real_distribution<double> noise(-1,1);
  double max=0;
@@ -35,12 +35,22 @@ int main(int argc,char** argv){
  for(int i=0;i<100000;++i){if(i%5000==0){p.shape=(i/5000)%7;p.m1=3*(noise(rng)+1)/2;p.m2=3*(noise(rng)+1)/2;p.depthA=4;p.depthB=-4;p.stereo=1;p.crossfm=1;p.fm=1;p.am=1;p.interdrive=24;p.link=1;p.ratio=(i/5000)%12;p.r1=p.r2=.98;p.drive=30;e.set(p);}
   for(int c=0;c<2;++c){double y=e.run(.85*noise(rng),c);if(!std::isfinite(y)||std::abs(y)>2.01)return 11;}}
  std::cout<<"Sync clock, rhythm steps, depth, morph and cross-FM checks passed.\n";
- if(argc==3){std::ifstream in(argv[1],std::ios::binary);std::ofstream out(argv[2],std::ios::binary);if(!in||!out)return 4;float x,y;e.prepare(192000);
-  int i=0;while(in.read(reinterpret_cast<char*>(&x),4)){double t=i/192000.;p=Params{};
-   if(t<4){p.mix=0;}else if(t<8){p.f1=900+400*std::sin(t*2);p.f2=3600;p.r1=.65;p.r2=.45;p.drive=12;p.route=.35;p.m2=1;p.output=-2;p.boost=5;p.cut=3;p.air=4;p.env=.4;}
-   else if(t<12){p.f1=320+180*std::sin(t*1.6);p.f2=1200;p.r1=.75;p.r2=.63;p.drive=19;p.route=.75;p.m2=1;p.output=2;p.boost=6;p.cut=3;p.fm=.23;p.env=.75;}
-   else {p.f1=1300+900*std::sin(t*2.7);p.f2=2600;p.r1=.78;p.r2=.7;p.drive=23;p.route=.45;p.m1=2;p.m2=1;p.output=-1;p.fm=.65;p.env=.45;p.boost=4;p.cut=3;p.air=3;}
-   e.set(p);y=float(e.run(x,0));e.nextMono();out.write(reinterpret_cast<char*>(&y),4);++i;}
-  if(!out)return 5;
+ // Test every pairing at high resonance with both return polarities.
+ for(int a=0;a<5;++a)for(int b=0;b<5;++b){
+  p=Params{};p.modelA=a;p.modelB=b;p.match=1;p.resDrive=1;
+  p.r1=.99;p.r2=.98;p.drive=30;p.interdrive=20;p.crossfm=.95;
+  e.prepare(192000);
+  for(int j=0;j<8000;++j){
+   p.feedback=j<4000?-1:1;p.damping=j<4000?100:16000;e.set(p);
+   for(int c=0;c<2;++c){double y=e.run(j<6000?noise(rng):0,c);
+    if(!std::isfinite(y)||std::abs(y)>2.01)return 12;}
+  }
  }
+ double fingerprint[5]{};
+ for(int m=0;m<5;++m){
+  e.prepare(192000);p=Params{};p.modelA=m;p.route=0;p.balance=0;e.set(p);
+  for(int j=0;j<12000;++j){double y=e.run(.2*std::sin(.037*j),0);e.nextMono();fingerprint[m]+=y*y;}
+  for(int k=0;k<m;++k)if(std::abs(fingerprint[m]-fingerprint[k])<.001)return 13;
+ }
+ std::cout<<"25 model pairs and distinct model responses passed.\n";
 }

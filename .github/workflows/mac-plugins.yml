@@ -18,9 +18,18 @@ jobs:
           bundle=build/dvd_filter_artefacts/Release/VST3/dvd.filterbank.vst3
           lipo "$bundle"/Contents/MacOS/* -verify_arch arm64 x86_64
           codesign --force --sign - "$bundle"
+          cp LICENSE README.md THIRD_PARTY_NOTICES.md ./build/_deps/juce-src/LICENSE.md ./build/
+          echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > build/SOURCE.txt
+          find build/_deps/juce-src/modules -path "*/VST3_SDK/LICENSE.txt" -exec cp {} build/VST3-SDK-LICENSE.txt \;
           ditto -c -k --keepParent "$bundle" plugins.zip
       - uses: actions/upload-artifact@v4
         with:
           name: dvd.filterbank-macOS
-          path: plugins.zip
+          path: |
+            plugins.zip
+            build/LICENSE*
+            build/README.md
+            build/THIRD_PARTY_NOTICES.md
+            build/SOURCE.txt
+            build/VST3-SDK-LICENSE.txt
           if-no-files-found: error
